@@ -1,0 +1,22 @@
+{
+  "name": "dead-air",
+  "version": "0.1.0",
+  "description": "Emergency messages over dial-up modem sound. When the towers fall, sound still travels.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "ggwave": "0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "*",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "typescript": "*",
+    "vite": "*"
+  }
+}

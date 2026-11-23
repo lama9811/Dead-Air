@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "name": "Update README features",
+  "description": "After the agent finishes a task, keep the README feature list in sync with what is built.",
+  "version": "1",
+  "when": {
+    "type": "agentStop"
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "If the work just finished added, removed or changed a user-facing feature, update the Features list in README.md to match (one line each, plain words). If nothing user-facing changed, do nothing."
+  }
+}

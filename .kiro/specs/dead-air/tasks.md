@@ -1,0 +1,28 @@
+# Tasks: Dead Air
+
+- [x] 1. Day-1 proof: text box + Send + Listen over ggwave; measure the byte limit (140). _R1, R2_
+- [x] 2. Steering files: product, tech, accessibility.
+- [x] 3. Codec
+  - [x] 3.1 Card types, compact ASCII JSON, strict validation. _R3.1, R3.3_
+  - [x] 3.2 CRC-8 checksum and frame format `DA1|ID|n/N|payload|CS`. _R3.3_
+  - [x] 3.3 Split into frames / rebuild from frames. _R1.3, R2.2_
+  - [x] 3.4 Reassembler: dedupe, progress, 30 s missing-part report. _R2.2–R2.4_
+  - [x] 3.5 Property-based tests: round trip, shuffle, duplicates, corruption, size, no mixing.
+  - [x] 3.6 Hook: run codec tests on save.
+- [x] 4. Audio
+  - [x] 4.1 ggwave wrapper: encode, stoppable playback, listen with voice processing off. _R2.1_
+  - [x] 4.2 Handshake screech synth (no recordings). _R1.1_
+  - [x] 4.3 Transmitter: handshake then frames, progress, stop. _R1.1, R1.2_
+  - [x] 4.4 End-to-end test through real ggwave with noise.
+- [x] 5. Store: inbox in localStorage, dedupe by id, survives reload. _R4.2_
+- [x] 6. UI
+  - [x] 6.1 Shell: three tabs, CRT theme, reduce-motion. _R5_
+  - [x] 6.2 Transmit: type picker, Medical/Location/Notice forms, GPS fill, big button, waveform, "part n of N". _R1, R3.2_
+  - [x] 6.3 Listen: radar + static, tuning-in, progress, missing-part warning, mic-denied help, type-out. _R2_
+  - [x] 6.4 Inbox: ghost transmissions, details, delete. _R4.2_
+  - [x] 6.5 Contrast test over theme tokens. _R5.2_
+- [x] 7. Offline PWA: manifest, icons, precache incl. ggwave wasm. _R4.1_
+- [x] 8. Stretch: Relay, direction + distance, Ultrasound mode, Read aloud.
+- [x] 9. GitHub Pages deploy workflow.
+- [ ] 10. Real-device test: iPhone + Android, airplane mode, noisy room, 30 cm. _Nov 25 / Nov 29_
+- [ ] 11. Demo video, write-up, social post, blog, Devpost.

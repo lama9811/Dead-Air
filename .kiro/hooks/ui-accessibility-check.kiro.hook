@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Accessibility check for new UI files",
+  "description": "When a file is created in src/ui/, check it against .kiro/steering/accessibility.md.",
+  "version": "1",
+  "when": {
+    "type": "fileCreated",
+    "patterns": ["src/ui/**/*"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Check the new file against .kiro/steering/accessibility.md: 56 px tap targets, AA contrast (add new colour pairs to test/contrast.test.ts), only green + Medical red, reduce-motion respected, status in aria-live regions, no innerHTML with received text. List violations with line numbers and fixes."
+  }
+}

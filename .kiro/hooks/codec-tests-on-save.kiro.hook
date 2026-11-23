@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Codec tests on save",
+  "description": "When a codec file is saved, run the codec unit and property-based tests and report failures with the fast-check counterexample.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/codec/**/*.ts", "test/codec.test.ts", "test/reassembler.test.ts", "test/arbitraries.ts"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Run `npx vitest run test/codec.test.ts test/reassembler.test.ts test/air.test.ts`. If anything fails, show the failing property, the shrunk counterexample, and the smallest fix. Do not change the tests to make them pass unless the test itself is wrong."
+  }
+}

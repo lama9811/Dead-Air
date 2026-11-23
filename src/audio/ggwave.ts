@@ -1,10 +1,15 @@
 // Thin wrapper around the ggwave WebAssembly module: send text as sound, listen for text.
 // Verified on day 1: one transmission carries at most 140 bytes.
 import ggwaveFactory from 'ggwave';
+import { FRAME_LIMIT_BYTES } from '../codec/frame';
+import type { Playback } from './handshake';
 
-export const MAX_FRAME_BYTES = 140;
+export const MAX_FRAME_BYTES = FRAME_LIMIT_BYTES;
 
 export type Mode = 'audible' | 'ultrasound';
+
+/** ggwave output volume, 0–100. 25 was verified laptop↔phone on day 1. */
+const VOLUME = 25;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type GG = any;
@@ -21,18 +26,32 @@ function loadGG(): Promise<GG> {
 let ctx: AudioContext | null = null;
 let gg: GG = null;
 let instance: unknown = null;
+let ready: Promise<void> | null = null;
 
-/** Must be called from a user tap (iOS only unlocks audio inside a gesture). */
+/**
+ * Must be called from a user tap (iOS only unlocks audio inside a gesture).
+ * Concurrent callers share one load; a failed load is retried on the next tap.
+ */
 export async function init(): Promise<AudioContext> {
-  if (!ctx) {
-    ctx = new AudioContext({ sampleRate: 48000 });
-    gg = await loadGG();
-    const p = gg.getDefaultParameters();
-    p.sampleRateInp = ctx.sampleRate;
-    p.sampleRateOut = ctx.sampleRate;
-    instance = gg.init(p);
-  }
-  if (ctx.state === 'suspended') await ctx.resume();
+  // Use the hardware's own rate (forcing 48 kHz breaks mics on 44.1 kHz devices); ggwave adapts.
+  ctx ??= new AudioContext();
+  // Resume synchronously, while still inside the tap, before any await.
+  const resumed = ctx.state !== 'running' ? ctx.resume() : Promise.resolve();
+  ready ??= loadGG().then(
+    (g) => {
+      gg = g;
+      const p = gg.getDefaultParameters();
+      p.sampleRateInp = ctx!.sampleRate;
+      p.sampleRateOut = ctx!.sampleRate;
+      instance = gg.init(p);
+    },
+    (e) => {
+      ready = null;
+      ggPromise = null;
+      throw e;
+    },
+  );
+  await Promise.all([ready, resumed]);
   return ctx;
 }
 
@@ -43,34 +62,65 @@ function protocolFor(mode: Mode): unknown {
 }
 
 /** Encode text into an AudioBuffer of data tones. */
-export async function encode(text: string, mode: Mode = 'audible', volume = 25): Promise<AudioBuffer> {
+export async function encode(text: string, mode: Mode = 'audible'): Promise<AudioBuffer> {
   const ac = await init();
   const bytes = new TextEncoder().encode(text).length;
   if (bytes > MAX_FRAME_BYTES) throw new Error(`Frame is ${bytes} bytes; limit is ${MAX_FRAME_BYTES}`);
   // encode() returns a view into wasm memory that the next call overwrites: copy it out now.
-  const view: Int8Array = gg.encode(instance, text, protocolFor(mode), volume);
+  const view: Int8Array = gg.encode(instance, text, protocolFor(mode), VOLUME);
   const samples = new Float32Array(new Int8Array(view).buffer);
   const buf = ac.createBuffer(1, samples.length, ac.sampleRate);
   buf.getChannelData(0).set(samples);
   return buf;
 }
 
-/** Play text as sound; resolves when playback ends. */
-export async function send(text: string, mode: Mode = 'audible', output?: AudioNode): Promise<void> {
-  const ac = await init();
-  const buf = await encode(text, mode);
+/** Play a buffer; `done` resolves when it ends or is stopped. */
+export function play(ac: AudioContext, buf: AudioBuffer, output: AudioNode): Playback {
   const src = ac.createBufferSource();
   src.buffer = buf;
-  src.connect(output ?? ac.destination);
-  await new Promise<void>((resolve) => {
-    src.onended = () => resolve();
-    src.start();
+  src.connect(output);
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => {
+    let ended = false;
+    finish = () => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      src.onended = null;
+      try {
+        src.disconnect();
+      } catch {
+        // already disconnected
+      }
+      resolve();
+    };
   });
+  src.onended = () => finish();
+  // Fallback: if the context is suspended/interrupted, onended may never fire.
+  const timer = setTimeout(() => finish(), (buf.duration + 1) * 1000);
+  src.start();
+  return {
+    done,
+    stop: () => {
+      try {
+        src.stop();
+      } catch {
+        // already ended
+      }
+      finish();
+    },
+  };
+}
+
+/** Play text as sound; resolves when playback ends. Used by the day-1 proof page. */
+export async function send(text: string, mode: Mode = 'audible', output?: AudioNode): Promise<void> {
+  const ac = await init();
+  await play(ac, await encode(text, mode), output ?? ac.destination).done;
 }
 
 export interface Listener {
   stop(): void;
-  /** Analyser tapped off the mic, for drawing waveforms. */
+  /** Analyser tapped off the mic, for drawing radar/static. */
   analyser: AnalyserNode;
 }
 
@@ -79,6 +129,7 @@ export class MicPermissionError extends Error {}
 /** Start decoding the microphone. Calls onMessage for every decoded transmission. */
 export async function listen(onMessage: (text: string) => void): Promise<Listener> {
   const ac = await init();
+  if (!navigator.mediaDevices?.getUserMedia) throw new MicPermissionError('This browser has no microphone access here.');
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -96,6 +147,7 @@ export async function listen(onMessage: (text: string) => void): Promise<Listene
   const source = ac.createMediaStreamSource(stream);
   const analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
+  analyser.smoothingTimeConstant = 0.5;
   // ScriptProcessorNode is deprecated but is what ggwave's own demo uses and works on iOS Safari.
   const processor = ac.createScriptProcessor(1024, 1, 1);
   const decoder = new TextDecoder();
@@ -114,6 +166,7 @@ export async function listen(onMessage: (text: string) => void): Promise<Listene
   return {
     analyser,
     stop() {
+      processor.onaudioprocess = null;
       processor.disconnect();
       source.disconnect();
       stream.getTracks().forEach((t) => t.stop());

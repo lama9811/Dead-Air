@@ -59,6 +59,12 @@ The modem screech is synthesized from scratch with the Web Audio API (dial tone,
 
 Code layout: `src/codec/` (pure logic, no audio or DOM), `src/audio/` (ggwave, handshake, transmitter), `src/store/` (inbox), `src/lib/` (geo), `src/ui/` (screens and theme). Specs, steering and hooks are in `.kiro/`.
 
+## Submission
+
+Live app: _coming soon (GitHub Pages)_ · Demo video: _coming soon_
+
+The write-up, Devpost text, demo shot list and device-test checklist are in [`docs/submission/`](docs/submission/). See [How I used Kiro](docs/submission/HOW_I_USED_KIRO.md).
+
 ## License
 
 MIT

@@ -24,5 +24,5 @@
 - [x] 7. Offline PWA: manifest, icons, precache incl. ggwave wasm. _R4.1_
 - [x] 8. Stretch: Relay, direction + distance, Ultrasound mode, Read aloud.
 - [x] 9. GitHub Pages deploy workflow.
-- [ ] 10. Real-device test: iPhone + Android, airplane mode, noisy room, 30 cm. _Nov 25 / Nov 29_
-- [ ] 11. Demo video, write-up, social post, blog, Devpost.
+- [ ] 10. Real-device test: iPhone + Android, airplane mode, noisy room, 30 cm. _Nov 25 / Nov 29_ · checklist: `docs/submission/DEVICE_TEST.md`
+- [ ] 11. Demo video, write-up, social post, blog, Devpost. Drafts in `docs/submission/`; video shots in `DEMO_SHOTLIST.md`.

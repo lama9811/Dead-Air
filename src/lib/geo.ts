@@ -42,3 +42,52 @@ export function describeOffset(from: LatLon, to: LatLon): string {
   if (d < 10) return 'right here';
   return `${formatDistance(d)} ${compass(bearingDeg(from, to))}`;
 }
+
+// --- GPS fix freshness (Location cards). All pure: the caller passes `now` in. ---
+
+/** A fix older than this (seconds) is stale and is refreshed at Transmit. */
+export const FIX_STALE_S = 120;
+
+/** Longest we wait for a fresh GPS fix before falling back, in ms. */
+export const FIX_TIMEOUT_MS = 10_000;
+
+/**
+ * Whole seconds since the fix, never negative. `fixAt` is the fix time in ms, or null when
+ * there is no GPS fix (nothing yet, typed by hand, or restored from a draft), which has no age.
+ */
+export function fixAgeS(fixAt: number | null, now: number): number | null {
+  if (fixAt === null) return null;
+  return Math.max(0, Math.floor((now - fixAt) / 1000));
+}
+
+/** "fix 12 s ago", "manual" for typed coordinates, or "" when there is no age to show. */
+export function formatFixAge(fixAt: number | null, now: number, manual = false): string {
+  if (manual) return 'manual';
+  const age = fixAgeS(fixAt, now);
+  return age === null ? '' : `fix ${age} s ago`;
+}
+
+/** True at Transmit when there is no fix or it is older than 120 s. Exactly 120 s is fresh enough. */
+export function needsFreshFix(fixAt: number | null, now: number): boolean {
+  const age = fixAgeS(fixAt, now);
+  return age === null || age > FIX_STALE_S;
+}
+
+/**
+ * What Transmit does for a Location card:
+ * - `send`: current fix, broadcast as is.
+ * - `refresh`: request a fresh fix (10 s timeout).
+ * - `confirm`: the fresh fix failed and coordinates exist (manual or older), so ask the user.
+ * - `disabled`: the fresh fix failed and there are no coordinates.
+ */
+export type BroadcastDecision = 'send' | 'refresh' | 'confirm' | 'disabled';
+
+export function decideBroadcast(
+  hasCoords: boolean,
+  fixAt: number | null,
+  now: number,
+  freshFixFailed = false,
+): BroadcastDecision {
+  if (!freshFixFailed) return needsFreshFix(fixAt, now) ? 'refresh' : 'send';
+  return hasCoords ? 'confirm' : 'disabled';
+}

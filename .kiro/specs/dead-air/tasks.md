@@ -26,7 +26,7 @@
 - [x] 9. GitHub Pages deploy workflow.
 - [ ] 10. Real-device test: iPhone + Android, airplane mode, noisy room, 30 cm. _Nov 25 / Nov 29_ · checklist: `docs/submission/DEVICE_TEST.md`
 - [ ] 11. Demo video, write-up, social post, blog, Devpost. Drafts in `docs/submission/`; video shots in `DEMO_SHOTLIST.md`.
-- [x] 12. Fresh GPS for Location cards. _R3.2, R3.4–R3.9_
+- [x] 12. Fresh GPS for Location cards. _R3.2, R3.4–R3.10_
   - [x] 12.1 Pure fix logic in `src/lib/geo.ts`: format fix age ("fix 12 s ago", "manual"), and decide whether broadcast needs a fresh fix, needs user confirmation (manual or older coordinates), or is disabled (no coordinates). Also add a pure function deciding whether a fresh fix is needed at Transmit (age > 120 s or no fix), and export constants for the 120 s staleness threshold and the 10 s timeout. _R3.4, R3.5, R3.6, R3.8, R3.9_
   - [x] 12.2 Unit tests for the geo logic: age formatting, manual label, confirm and disabled decisions, and the refresh decision (exactly 120 s needs no refresh; > 120 s or no fix needs refresh) and that the timeout constant is 10000 ms. _R3.4, R3.5, R3.8, R3.9_
   - [x] 12.3 Property-based tests (fast-check, arbitraries in `test/arbitraries.ts`): age is never negative and grows with time; draft-restored coordinates never yield a fix age; no coordinates always disables broadcast; manual or older coordinates always require confirmation; refresh is needed exactly when there is no fix or age > 120 s (age of exactly 120 s never needs refresh); the timeout constant is 10000 ms. _R3.4, R3.6, R3.8, R3.9_
@@ -34,6 +34,7 @@
   - [x] 12.5 `src/ui/transmit.ts`: keep the fix timestamp in memory only (never persisted, never restored from drafts) and show the age live, updating on a timer that stops when the form is hidden. _R3.5, R3.6_
   - [x] 12.6 `src/ui/transmit.ts`: on Transmit for a Location card, if the current fix is older than 2 minutes (or there is none), request a fresh fix with a 10-second timeout and broadcast the coordinates from it. If the fix is 2 minutes old or newer, broadcast without a new request. On failure or timeout fall back to the R3.8 confirmation flow (R3.9 when no coordinates). Never block broadcasting longer than 10 s waiting for GPS. _R3.4, R3.8, R3.9_
   - [x] 12.7 `src/ui/transmit.ts`: on GPS failure (denied, timeout, unavailable) show the reason and allow manual latitude/longitude entry. Require a confirmation before broadcasting manual or older coordinates, showing their age or "manual". Disable broadcast when there are none. This is also the fallback path used by 12.6 when a fresh fix fails or times out. _R3.7, R3.8, R3.9_
+  - [x] 12.8 Typed coordinates are never replaced by GPS (found by an automated security review of 12.6). `src/lib/geo.ts`: `decideBroadcast` takes `manual` and returns `confirm` for typed coordinates. `src/ui/transmit.ts`: the automatic fix on opening the form skips typed coordinates, and a fix that arrives after the user edited latitude or longitude is dropped. Unit and property tests: manual with coordinates never gives `refresh` or `send`. _R3.10_
 - [x] 13. Distinguish microphone errors. _R2.5–R2.10_
   - [x] 13.1 `src/audio/ggwave.ts`: replace the blanket `MicPermissionError` with a typed mic error carrying a kind (`denied`, `not-found`, `not-readable`, `unsupported`, `unknown`) and the original browser message. Add a pure mapping function from error name and environment (getUserMedia present, secure context) to kind. _R2.5–R2.10_
   - [x] 13.2 Unit tests for the mapping: NotAllowedError, NotFoundError, NotReadableError, missing getUserMedia, insecure context, and unknown errors (including non-Error values). Check that only NotAllowedError maps to `denied`. _R2.5–R2.10_
@@ -49,7 +50,8 @@
     { "id": 1, "tasks": ["12.2", "12.3", "12.4", "13.2", "13.3"] },
     { "id": 2, "tasks": ["12.5", "13.4"] },
     { "id": 3, "tasks": ["12.6"] },
-    { "id": 4, "tasks": ["12.7"] }
+    { "id": 4, "tasks": ["12.7"] },
+    { "id": 5, "tasks": ["12.8"] }
   ]
 }
 ```

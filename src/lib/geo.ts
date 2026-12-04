@@ -79,6 +79,10 @@ export function needsFreshFix(fixAt: number | null, now: number): boolean {
  * - `refresh`: request a fresh fix (10 s timeout).
  * - `confirm`: the fresh fix failed and coordinates exist (manual or older), so ask the user.
  * - `disabled`: the fresh fix failed and there are no coordinates.
+ *
+ * Coordinates the user typed (`manual`) are never swapped for GPS at Transmit (R3.10): the
+ * user may be pointing at another place, and sending their own position instead would both
+ * leak where they are and lose the place they meant. They go straight to `confirm`.
  */
 export type BroadcastDecision = 'send' | 'refresh' | 'confirm' | 'disabled';
 
@@ -87,7 +91,9 @@ export function decideBroadcast(
   fixAt: number | null,
   now: number,
   freshFixFailed = false,
+  manual = false,
 ): BroadcastDecision {
+  if (manual && hasCoords) return 'confirm';
   if (!freshFixFailed) return needsFreshFix(fixAt, now) ? 'refresh' : 'send';
   return hasCoords ? 'confirm' : 'disabled';
 }

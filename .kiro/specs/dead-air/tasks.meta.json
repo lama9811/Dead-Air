@@ -1,0 +1,43 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "12.1 Pure fix logic in `src/lib/geo.ts`: format fix age (\"fix 12 s ago\", \"manual\"), and decide whether broadcast needs a fresh fix, needs user confirmation (manual or older coordinates), or is disabled (no coordinates). Also add a pure function deciding whether a fresh fix is needed at Transmit (age > 120 s or no fix), and export constants for the 120 s staleness threshold and the 10 s timeout. _R3.4, R3.5, R3.6, R3.8, R3.9_": [
+      {
+        "executionId": "b0bc7cf0-a381-41a1-a075-cf918bbdf6aa",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796351551924
+      },
+      {
+        "executionId": "b0bc7cf0-a381-41a1-a075-cf918bbdf6aa",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796351598284
+      }
+    ],
+    "13.1 `src/audio/ggwave.ts`: replace the blanket `MicPermissionError` with a typed mic error carrying a kind (`denied`, `not-found`, `not-readable`, `unsupported`, `unknown`) and the original browser message. Add a pure mapping function from error name and environment (getUserMedia present, secure context) to kind. _R2.5–R2.10_": [
+      {
+        "executionId": "831d03bc-cebe-41e1-a837-47b22c5184bc",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796353149442
+      }
+    ],
+    "12.2 Unit tests for the geo logic: age formatting, manual label, confirm and disabled decisions, and the refresh decision (exactly 120 s needs no refresh; > 120 s or no fix needs refresh) and that the timeout constant is 10000 ms. _R3.4, R3.5, R3.8, R3.9_": [
+      {
+        "executionId": "99200af1-94b2-41e6-ad24-02fb38b64ae6",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796353252707
+      },
+      {
+        "executionId": "ef9d4052-c6b1-40c8-b414-eb75550e0760",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796353682187
+      }
+    ],
+    "12.3 Property-based tests (fast-check, arbitraries in `test/arbitraries.ts`): age is never negative and grows with time; draft-restored coordinates never yield a fix age; no coordinates always disables broadcast; manual or older coordinates always require confirmation; refresh is needed exactly when there is no fix or age > 120 s (age of exactly 120 s never needs refresh); the timeout constant is 10000 ms. _R3.4, R3.6, R3.8, R3.9_": [
+      {
+        "executionId": "ef9d4052-c6b1-40c8-b414-eb75550e0760",
+        "chatSessionId": "sess_c76dedb2-4033-4d17-ac73-d61ca6a8b651",
+        "timestamp": 1796353686096
+      }
+    ]
+  }
+}

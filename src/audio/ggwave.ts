@@ -124,12 +124,58 @@ export interface Listener {
   analyser: AnalyserNode;
 }
 
-export class MicPermissionError extends Error {}
+export type MicErrorKind = 'denied' | 'not-found' | 'not-readable' | 'unsupported' | 'unknown';
+
+export interface MicEnvironment {
+  /** navigator.mediaDevices.getUserMedia exists. */
+  hasGetUserMedia: boolean;
+  /** window.isSecureContext. */
+  secureContext: boolean;
+}
+
+/** Pure: map a getUserMedia error name and the environment to a mic error kind. */
+export function micErrorKind(name: string | undefined, env: MicEnvironment): MicErrorKind {
+  if (!env.hasGetUserMedia || !env.secureContext) return 'unsupported';
+  switch (name) {
+    case 'NotAllowedError':
+      return 'denied';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'not-found';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'not-readable';
+    default:
+      return 'unknown';
+  }
+}
+
+/** Microphone failure with a kind and the browser's original message. */
+export class MicError extends Error {
+  constructor(
+    readonly kind: MicErrorKind,
+    /** The browser's own message, unmodified. */
+    readonly browserMessage: string,
+  ) {
+    super(browserMessage);
+    this.name = 'MicError';
+  }
+}
+
+function currentMicEnvironment(): MicEnvironment {
+  return {
+    hasGetUserMedia: typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia,
+    secureContext: typeof isSecureContext === 'undefined' ? true : isSecureContext,
+  };
+}
 
 /** Start decoding the microphone. Calls onMessage for every decoded transmission. */
 export async function listen(onMessage: (text: string) => void): Promise<Listener> {
   const ac = await init();
-  if (!navigator.mediaDevices?.getUserMedia) throw new MicPermissionError('This browser has no microphone access here.');
+  const env = currentMicEnvironment();
+  if (!env.hasGetUserMedia || !env.secureContext) {
+    throw new MicError('unsupported', 'This browser has no microphone access here.');
+  }
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -141,7 +187,10 @@ export async function listen(onMessage: (text: string) => void): Promise<Listene
       },
     });
   } catch (e) {
-    throw new MicPermissionError((e as Error).message);
+    const err = e as { name?: unknown; message?: unknown } | null;
+    const name = typeof err?.name === 'string' ? err.name : undefined;
+    const message = typeof err?.message === 'string' ? err.message : String(e);
+    throw new MicError(micErrorKind(name, env), message);
   }
 
   const source = ac.createMediaStreamSource(stream);

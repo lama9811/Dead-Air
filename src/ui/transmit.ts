@@ -1,9 +1,10 @@
 // Transmit screen: pick a card type, fill it in, one huge button.
 import { BLOOD_TYPES, LIMITS, encodeCard, normalizeCard, validateCard, type Card, type CardType } from '../codec/card';
 import { PAYLOAD_CHARS } from '../codec/frame';
-import { h } from './dom';
+import { h, reducedMotion } from './dom';
 import { drawWaveform } from './effects';
-import { broadcast, idFor, on, readJSON, settings, setSetting, stopBroadcast, tx, writeJSON } from './state';
+import { broadcast, idFor, on, readJSON, settings, setSetting, stopBroadcast, tx, unlockAudio, writeJSON } from './state';
+import { decideBroadcast, fixAgeS, formatFixAge, FIX_TIMEOUT_MS } from '../lib/geo';
 
 const DRAFT_KEY = 'deadair.drafts.v1';
 interface Drafts {
@@ -21,6 +22,21 @@ const drafts: Drafts = {
 };
 const saveDrafts = () => writeJSON(DRAFT_KEY, drafts);
 
+const NO_COORDS = 'Get a GPS fix or type coordinates to send a location.';
+
+// Fix freshness, memory only: never saved to drafts or localStorage (R3.6).
+// Coordinates restored from drafts therefore start with no fix time and no age.
+/** When the current coordinates came from GPS (ms), or null: no fix, typed, or restored. */
+let fixAt: number | null = null;
+/** True once latitude or longitude has been typed by hand. */
+let manual = false;
+/** True while BROADCAST waits for a fresh fix, so a double tap can't start two requests. */
+let fixing = false;
+/** Status line text from the Location broadcast flow (fresh fix, failure reason). */
+let txNote = '';
+/** Showing the "send these coordinates anyway?" box (R3.8). */
+let confirming = false;
+
 /** Card from the current form, or an error message. */
 function currentCard(): Card | string {
   switch (drafts.type) {
@@ -32,7 +48,8 @@ function currentCard(): Card | string {
     case 'L': {
       const la = Number(drafts.L.la);
       const lo = Number(drafts.L.lo);
-      if (drafts.L.la.trim() === '' || drafts.L.lo.trim() === '') return 'Tap GET GPS FIX or type latitude and longitude.';
+      // R3.9: no coordinates disables broadcast.
+      if (drafts.L.la.trim() === '' || drafts.L.lo.trim() === '') return NO_COORDS;
       const card = normalizeCard({ t: 'L', la, lo, l: drafts.L.l });
       return validateCard(card) ?? 'Latitude must be −90 to 90 and longitude −180 to 180.';
     }
@@ -53,6 +70,63 @@ function estimate(card: Card) {
   return { parts, seconds: Math.round(s) };
 }
 
+/** Why a GPS request failed. `no-gps`: the browser has no geolocation API at all. */
+export type FixFailure = 'denied' | 'timeout' | 'unavailable' | 'no-gps';
+export type FixResult = { ok: true; pos: GeolocationPosition } | { ok: false; reason: FixFailure };
+
+/** Ask for a fresh GPS fix (never a cached one). Always resolves, never rejects. */
+function requestFix(timeoutMs: number): Promise<FixResult> {
+  if (!('geolocation' in navigator)) return Promise.resolve<FixResult>({ ok: false, reason: 'no-gps' });
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ ok: true, pos }),
+      (err) =>
+        resolve({
+          ok: false,
+          reason: err.code === err.PERMISSION_DENIED ? 'denied' : err.code === err.TIMEOUT ? 'timeout' : 'unavailable',
+        }),
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
+    );
+  });
+}
+
+/**
+ * Fresh fix for BROADCAST: never waits longer than FIX_TIMEOUT_MS. Has its own timer as well as
+ * the geolocation timeout, because some browsers ignore that (or don't count the permission prompt).
+ */
+function freshFixForBroadcast(): Promise<FixResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<FixResult>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, reason: 'timeout' }), FIX_TIMEOUT_MS);
+  });
+  return Promise.race([requestFix(FIX_TIMEOUT_MS), cap]).finally(() => clearTimeout(timer));
+}
+
+/** The GPS failure reason in plain words, with the way out (R3.7). */
+function fixFailureText(reason: FixFailure, timeoutMs: number): string {
+  switch (reason) {
+    case 'denied':
+      return 'Location is blocked, allow it in settings. Or type the coordinates.';
+    case 'timeout':
+      return `No GPS fix in ${Math.round(timeoutMs / 1000)} s. Try near a window, or type the coordinates.`;
+    case 'unavailable':
+      return 'GPS unavailable here. Try near a window, or type the coordinates.';
+    case 'no-gps':
+      return 'This device has no GPS access. Type the coordinates.';
+  }
+}
+
+/** Age shown in the confirm box: "fix 3 min ago", "fix 40 s ago", "manual". */
+function coordsAgeLabel(now: number): string {
+  if (manual) return 'manual';
+  const age = fixAgeS(fixAt, now);
+  if (age === null) return 'saved earlier, age unknown';
+  return age < 60 ? `fix ${age} s ago` : `fix ${Math.floor(age / 60)} min ago`;
+}
+
+/** How long the form's own fix request (on open and GET GPS FIX) may take. */
+const FORM_FIX_TIMEOUT_MS = 20_000;
+
 let gpsStatus = '';
 /** Render of the transmit screen currently on display (GPS answers can arrive after a tab switch). */
 let current: (() => void) | null = null;
@@ -69,12 +143,14 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
     el.append(h('h2', { id: 'tx-title' }, tx.relay && tx.busy ? 'RELAYING' : 'TRANSMIT'));
     if (tx.busy) {
       el.append(...broadcasting());
+      syncAgeTimer();
       return;
     }
     el.append(typePicker(), ...fields());
     const card = currentCard();
     const status = h('p.status', { role: 'status', 'aria-live': 'polite' });
-    if (tx.error) status.textContent = tx.error;
+    if (drafts.type === 'L' && txNote) status.textContent = txNote;
+    else if (tx.error) status.textContent = tx.error;
     else if (tx.progress?.phase === 'done') status.textContent = `Sent ${tx.id} (${tx.progress.total} part${tx.progress.total > 1 ? 's' : ''}). Tap again to repeat it.`;
     else if (tx.progress?.phase === 'stopped') status.textContent = 'Broadcast stopped.';
 
@@ -87,17 +163,15 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
     const btn = h(
       `button.big${drafts.type === 'M' ? '.medical' : ''}`,
       {
-        disabled: typeof card === 'string',
-        onclick: () => {
-          const c = currentCard();
-          if (typeof c !== 'string') broadcast(c);
-        },
+        disabled: typeof card === 'string' || fixing,
+        onclick: onBroadcast,
       },
       'BROADCAST INTO THE DEAD AIR',
     );
     el.append(
       h('p.meta', h('span', typeof card === 'string' ? card : meta)),
       btn,
+      ...(drafts.type === 'L' && confirming ? [confirmBox()] : []),
       status,
       h(
         'button.toggle',
@@ -105,6 +179,127 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
         h('span', settings.ultrasound ? 'Ultrasound: near-silent, for quiet places' : 'Audible: the full modem screech'),
         h('span.state', settings.ultrasound ? 'QUIET' : 'LOUD'),
       ),
+    );
+    syncAgeTimer();
+  };
+
+  // ---------- fix age (R3.5): only the age text updates, so inputs keep focus ----------
+  let ageTimer: ReturnType<typeof setInterval> | null = null;
+  const updateAge = () => {
+    const age = el.querySelector('.fix-age');
+    if (age) age.textContent = formatFixAge(fixAt, Date.now(), manual);
+  };
+  const stopAgeTimer = () => {
+    if (ageTimer) clearInterval(ageTimer);
+    ageTimer = null;
+  };
+  const syncAgeTimer = () => {
+    if (drafts.type === 'L' && !tx.busy) ageTimer ??= setInterval(updateAge, 1000);
+    else stopAgeTimer();
+  };
+  /** Typing coordinates makes them manual: no GPS fix time any more. */
+  const markManual = () => {
+    manual = true;
+    fixAt = null;
+    updateAge();
+    // The open confirm box described the old coordinates; ask again on the next tap.
+    if (confirming) {
+      confirming = false;
+      el.querySelector('[role=alertdialog]')?.remove();
+    }
+  };
+
+  // ---------- BROADCAST for Location: fresh fix first (R3.4), then confirm or disabled ----------
+  const send = (c: Card) => {
+    txNote = '';
+    confirming = false;
+    broadcast(c);
+  };
+
+  const onBroadcast = async () => {
+    const c = currentCard();
+    if (drafts.type !== 'L') {
+      if (typeof c !== 'string') broadcast(c);
+      return;
+    }
+    if (fixing) return;
+    confirming = false;
+    let decision = decideBroadcast(typeof c !== 'string', fixAt, Date.now());
+    if (decision === 'send') {
+      if (typeof c !== 'string') send(c);
+      return;
+    }
+    if (decision === 'refresh') {
+      // Still inside the tap: unlock audio now, the broadcast starts after the GPS wait.
+      unlockAudio();
+      fixing = true;
+      txNote = 'Getting a fresh GPS fix…';
+      render();
+      const res = await freshFixForBroadcast();
+      fixing = false;
+      // The user moved to another tab or card type while waiting: don't broadcast.
+      if (current !== render || drafts.type !== 'L' || tx.busy) {
+        txNote = '';
+        return rerender();
+      }
+      if (res.ok) {
+        drafts.L.la = res.pos.coords.latitude.toFixed(5);
+        drafts.L.lo = res.pos.coords.longitude.toFixed(5);
+        fixAt = Date.now();
+        manual = false;
+        gpsStatus = `GPS fix, accurate to about ${Math.round(res.pos.coords.accuracy)} m.`;
+        saveDrafts();
+        const fresh = currentCard();
+        if (typeof fresh !== 'string') return send(fresh);
+        txNote = fresh;
+        return render();
+      }
+      // The reason shows once, under GET GPS FIX.
+      gpsStatus = fixFailureText(res.reason, FIX_TIMEOUT_MS);
+      txNote = '';
+      decision = decideBroadcast(typeof currentCard() !== 'string', fixAt, Date.now(), true);
+    }
+    if (decision === 'confirm') {
+      confirming = true;
+      render();
+      const box = el.querySelector<HTMLElement>('[role=alertdialog]');
+      box?.focus();
+      // Keep SEND ANYWAY and CANCEL clear of the fixed bottom tab bar.
+      box?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    } else {
+      // disabled (R3.9): the button is already disabled because currentCard() has no coordinates.
+      txNote = NO_COORDS;
+      render();
+    }
+  };
+
+  // R3.8: inline confirmation before sending manual or older coordinates.
+  const confirmBox = () => {
+    const sendAnyway = () => {
+      const c = currentCard();
+      confirming = false;
+      if (typeof c !== 'string') send(c);
+      else render();
+    };
+    const cancel = () => {
+      confirming = false;
+      render();
+      el.querySelector<HTMLButtonElement>('button.big')?.focus();
+    };
+    return h(
+      'div.help',
+      {
+        role: 'alertdialog',
+        'aria-labelledby': 'confirm-q',
+        'aria-describedby': 'confirm-coords',
+        tabindex: '-1',
+        onkeydown: (e: KeyboardEvent) => {
+          if (e.key === 'Escape') cancel();
+        },
+      },
+      h('p', { id: 'confirm-q' }, h('strong', `Send these coordinates? (${coordsAgeLabel(Date.now())})`)),
+      h('p.small', { id: 'confirm-coords', style: 'margin-top:4px' }, `${drafts.L.la}, ${drafts.L.lo}`),
+      h('div.actions', { style: 'margin-top:12px' }, h('button', { onclick: sendAnyway }, 'SEND ANYWAY'), h('button.ghost', { onclick: cancel }, 'CANCEL')),
     );
   };
 
@@ -121,10 +316,12 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
               drafts.type = t;
               tx.progress = null;
               tx.error = null;
+              txNote = '';
+              confirming = false;
               saveDrafts();
               render();
-              // R3.2: a new Location card fills in from GPS.
-              if (t === 'L' && !drafts.L.la) getFix();
+              // R3.2: every time the Location form is shown, fill in from a fresh fix, even over a saved draft.
+              if (t === 'L') getFix();
               (el.querySelector('[role=radio][aria-checked=true]') as HTMLElement | null)?.focus();
             },
           },
@@ -164,7 +361,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
         meta.textContent = `${est.parts} part${est.parts > 1 ? 's' : ''} · about ${est.seconds} s`;
       }
     }
-    if (btn) btn.disabled = typeof card === 'string';
+    if (btn) btn.disabled = typeof card === 'string' || fixing;
     const count = el.querySelector('.count');
     if (count) count.textContent = `${drafts.N.x.length} / ${LIMITS.notice}`;
   };
@@ -197,9 +394,11 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
           input('LABEL', d.l, (v) => (d.l = v), { placeholder: 'e.g. Triage tent, east lot' }),
           h(
             'div.row',
-            input('LATITUDE', d.la, (v) => (d.la = v), { inputMode: 'decimal', maxLength: 12 }),
-            input('LONGITUDE', d.lo, (v) => (d.lo = v), { inputMode: 'decimal', maxLength: 12 }),
+            input('LATITUDE', d.la, (v) => { d.la = v; markManual(); }, { inputMode: 'decimal', maxLength: 12 }),
+            input('LONGITUDE', d.lo, (v) => { d.lo = v; markManual(); }, { inputMode: 'decimal', maxLength: 12 }),
           ),
+          // Not a live region: it changes every second. Updated in place by the age timer.
+          h('p.dim.small.fix-age', formatFixAge(fixAt, Date.now(), manual)),
           h('button.ghost', { onclick: getFix }, 'GET GPS FIX'),
           h('p.dim.small', { role: 'status', 'aria-live': 'polite' }, gpsStatus || 'GPS works without a network.'),
         ];
@@ -220,30 +419,25 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
     }
   };
 
-  const getFix = () => {
-    if (!('geolocation' in navigator)) {
-      gpsStatus = 'This device has no GPS access. Type the coordinates.';
-      return render();
+  const getFix = async () => {
+    if ('geolocation' in navigator) {
+      gpsStatus = 'Getting a GPS fix… (outdoors is faster)';
+      render();
     }
-    gpsStatus = 'Getting a GPS fix… (outdoors is faster)';
-    render();
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        drafts.L.la = pos.coords.latitude.toFixed(5);
-        drafts.L.lo = pos.coords.longitude.toFixed(5);
-        gpsStatus = `GPS fix, accurate to about ${Math.round(pos.coords.accuracy)} m.`;
-        saveDrafts();
-        rerender();
-      },
-      (err) => {
-        gpsStatus =
-          err.code === err.PERMISSION_DENIED
-            ? 'Location is blocked. Allow it in site settings, or type the coordinates.'
-            : 'No GPS fix yet. Try near a window, or type the coordinates.';
-        rerender();
-      },
-      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 60_000 },
-    );
+    const res = await requestFix(FORM_FIX_TIMEOUT_MS);
+    if (res.ok) {
+      drafts.L.la = res.pos.coords.latitude.toFixed(5);
+      drafts.L.lo = res.pos.coords.longitude.toFixed(5);
+      fixAt = Date.now();
+      manual = false;
+      // New coordinates: an open confirm box no longer describes them.
+      confirming = false;
+      gpsStatus = `GPS fix, accurate to about ${Math.round(res.pos.coords.accuracy)} m.`;
+      saveDrafts();
+    } else {
+      gpsStatus = fixFailureText(res.reason, FORM_FIX_TIMEOUT_MS);
+    }
+    rerender();
   };
 
   const broadcasting = (): HTMLElement[] => {
@@ -271,10 +465,13 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
   offs.push(on('settings', render));
   current = render;
   render();
+  // R3.2: opening Transmit with Location already selected also asks for a fresh fix.
+  if (drafts.type === 'L' && !tx.busy) getFix();
   return {
     el,
     cleanup: () => {
       if (current === render) current = null;
+      stopAgeTimer();
       offs.forEach((f) => f());
     },
   };

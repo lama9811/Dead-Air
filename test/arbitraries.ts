@@ -32,3 +32,20 @@ export const noticeArb = fc.record({ t: fc.constant('N' as const), x: text(LIMIT
 export const cardArb: fc.Arbitrary<Card> = fc.oneof(medicalArb, locationArb, noticeArb);
 
 export const idArb = fc.stringMatching(/^[0-9A-Z]{4}$/);
+
+// --- GPS fix freshness. Times are whole milliseconds; `now` is always passed in. ---
+
+/** A clock reading in ms. Large enough that `now - 10 minutes` stays positive. */
+export const nowArb = fc.integer({ min: 1_000_000, max: 4_000_000_000_000 });
+
+/** Milliseconds to move a clock forward or a fix back, up to one day. */
+export const spanMsArb = fc.integer({ min: 0, max: 86_400_000 });
+
+/** A fix time relative to `now`: from a day old to a minute in the future (clock skew). */
+export const fixOffsetMsArb = fc.integer({ min: -60_000, max: 86_400_000 });
+
+/** Fix age in ms that is stale: 121 s or older (age > 120 s once rounded down). */
+export const staleOffsetMsArb = fc.integer({ min: 121_000, max: 86_400_000 });
+
+/** Fix age in ms that is fresh enough: 0 up to 120.999 s (age rounds down to 120 s or less). */
+export const freshOffsetMsArb = fc.integer({ min: 0, max: 120_999 });

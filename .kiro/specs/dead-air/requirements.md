@@ -29,6 +29,7 @@ User story: As a survivor, I want my phone to listen for messages and show them 
 7. IF a fresh GPS fix cannot be obtained (permission denied, timeout, or no GPS available) THEN THE SYSTEM SHALL tell the user the reason and SHALL let the user type latitude and longitude manually.
 8. IF a fresh GPS fix cannot be obtained AND the Location card holds manually typed or older coordinates, THEN THE SYSTEM SHALL display the failure and the age of those coordinates (or "manual" when typed by the user) and SHALL allow broadcasting only after the user confirms broadcasting those coordinates.
 9. IF a fresh GPS fix cannot be obtained AND the Location card holds no coordinates, THEN THE SYSTEM SHALL disable broadcasting.
+10. THE SYSTEM SHALL NOT replace latitude or longitude the user typed with GPS coordinates unless the user asks for a fix (GET GPS FIX), and SHALL discard a GPS fix that arrives after the user edited the coordinates. WHEN the user presses Transmit on a Location card holding typed coordinates, THE SYSTEM SHALL skip the fresh fix of R3.4 and go straight to the confirmation in R3.8. This takes precedence over R3.2 and R3.4: typed coordinates may name another place, and replacing them would broadcast the user's own position instead.
 
 ## R4 Offline
 1. WHEN the app has been opened once THE SYSTEM SHALL load and work fully with no network connection.

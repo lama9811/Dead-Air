@@ -3,3 +3,7 @@ dist/
 .DS_Store
 *.local
 .playwright-mcp/
+
+# Local AI tool state
+.claude-flow/
+.swarm/

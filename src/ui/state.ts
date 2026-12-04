@@ -6,7 +6,7 @@ import { newMessageId } from '../codec/id';
 import { Reassembler, type StaleMessage } from '../codec/reassembler';
 import { cardSpeech } from '../codec/describe';
 import { Inbox } from '../store/inbox';
-import { listen, MicPermissionError, type Listener, type Mode } from '../audio/ggwave';
+import { init as initAudio, listen, MicError, type Listener, type MicErrorKind, type Mode } from '../audio/ggwave';
 import { transmit, type Transmission, type TxProgress } from '../audio/transmitter';
 
 // ---------- events ----------
@@ -48,10 +48,19 @@ export interface Incoming {
   received: number[];
 }
 
+/**
+ * Why listening failed. `kind` is the MicError kind; failures that are not a MicError
+ * (e.g. audio failed to load) are `unknown`. `message` is the browser's own text, unmodified.
+ */
+export interface RxError {
+  kind: MicErrorKind;
+  message: string;
+}
+
 export const rx = {
   listener: null as Listener | null,
   starting: false,
-  error: null as null | { kind: 'mic' | 'insecure' | 'other'; message: string },
+  error: null as RxError | null,
   incoming: new Map<string, Incoming>(),
   stale: [] as StaleMessage[],
   last: null as null | { id: string; card: Card; at: number },
@@ -70,7 +79,7 @@ export async function startListening() {
   if (rx.listener || rx.starting) return;
   rx.error = null;
   if (!window.isSecureContext) {
-    rx.error = { kind: 'insecure', message: 'The microphone only works over https:// or on localhost.' };
+    rx.error = { kind: 'unsupported', message: 'The microphone only works over https:// or on localhost.' };
     emit('rx');
     return;
   }
@@ -85,7 +94,10 @@ export async function startListening() {
       // Wake lock is a nicety; ignore if refused.
     }
   } catch (e) {
-    rx.error = e instanceof MicPermissionError ? { kind: 'mic', message: e.message } : { kind: 'other', message: (e as Error).message };
+    rx.error =
+      e instanceof MicError
+        ? { kind: e.kind, message: e.browserMessage }
+        : { kind: 'unknown', message: e instanceof Error ? e.message : String(e) };
   } finally {
     rx.starting = false;
     emit('rx');
@@ -203,6 +215,14 @@ export async function broadcast(card: Card, opts: { id?: string; relay?: boolean
     tx.busy = false;
     emit('tx');
   }
+}
+
+/**
+ * Call synchronously inside a tap when the broadcast itself will start later (after a GPS wait):
+ * iOS only unlocks audio inside a gesture. Errors surface again when broadcast() runs.
+ */
+export function unlockAudio() {
+  initAudio().catch(() => {});
 }
 
 let stopRequested = false;

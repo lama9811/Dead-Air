@@ -79,24 +79,40 @@ export function listenScreen(): { el: HTMLElement; cleanup: () => void } {
     speakState.textContent = settings.readAloud ? 'ON' : 'OFF';
   };
 
+  // Exactly one help text per mic error kind (R2.5–R2.10).
   const errorHelp = () => {
     const e = rx.error!;
-    if (e.kind === 'insecure')
-      return h('div.help', h('p', h('strong', 'Microphone needs a secure page.')), h('p', 'Open the https:// address of Dead Air instead of http://.'));
-    if (e.kind === 'mic')
-      return h(
-        'div.help',
-        { role: 'alert' },
-        h('p', h('strong', 'Microphone is blocked.')),
-        h('p', 'Dead Air needs the microphone to hear messages. To turn it on:'),
-        h(
-          'ol',
-          h('li', 'iPhone: Settings › Safari › Microphone › Allow, then reload this page.'),
-          h('li', 'Android Chrome: tap the icon left of the address bar › Permissions › Microphone › Allow.'),
-          h('li', 'Then press LISTEN again.'),
-        ),
-      );
-    return h('div.help', { role: 'alert' }, h('p', h('strong', 'Could not start listening.')), h('p.small', e.message));
+    const help = (title: string, ...body: HTMLElement[]) => h('div.help', { role: 'alert' }, h('p', h('strong', title)), ...body);
+    switch (e.kind) {
+      case 'denied':
+        return help(
+          'Microphone is blocked.',
+          h('p', 'Dead Air needs the microphone to hear messages. To turn it on:'),
+          h(
+            'ol',
+            h('li', 'In the browser: tap the icon left of the address bar › Permissions › Microphone › Allow.'),
+            h('li', 'iPhone: Settings › Safari › Microphone › Allow. Android: Settings › Apps › your browser › Permissions › Microphone › Allow.'),
+            h('li', 'Then reload this page and press LISTEN again.'),
+          ),
+        );
+      case 'not-found':
+        return help(
+          'No microphone found.',
+          h('p', 'Check that a microphone is connected and switched on. Unplug and plug in a headset, then press LISTEN again.'),
+        );
+      case 'not-readable':
+        return help(
+          'Microphone is busy.',
+          h('p', 'Another app is using the microphone. Close calls, voice recorders and other apps that use it, then press LISTEN again.'),
+        );
+      case 'unsupported':
+        return help(
+          'This browser cannot use the microphone here.',
+          h('p', 'Open the https:// address of Dead Air in Safari, Chrome or Firefox.'),
+        );
+      case 'unknown':
+        return help('Could not start listening.', h('p', 'Press LISTEN to try again. If it keeps failing, reload the page.'), h('p.small', e.message));
+    }
   };
 
   const btn = h('button.big', { onclick: () => (rx.listener ? stopListening() : startListening()) }, 'LISTEN');

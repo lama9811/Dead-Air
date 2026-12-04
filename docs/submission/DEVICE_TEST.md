@@ -13,6 +13,13 @@ Do this on one iPhone and one Android. Tick each box, and write the result as on
 | Notice, 1 part ("WATER AT 3PM") | [ ] | [ ] |
 | Medical card, filled in completely (several parts) | [ ] | [ ] |
 | Location card, GPS fill works in airplane mode | [ ] | [ ] |
+| Opening Location over a saved draft asks for a fresh fix; "fix 0 s ago" appears and counts up | [ ] | [ ] |
+| BROADCAST with a fix older than 2 minutes gets a new fix within 10 s, then sends | [ ] | [ ] |
+| Location blocked: the reason shows once, and the confirm box appears with SEND ANYWAY and CANCEL visible above the tab bar | [ ] | [ ] |
+| Typed coordinates are never replaced by GPS: BROADCAST shows "Send these coordinates? (manual)" | [ ] | [ ] |
+| Latitude or longitude empty: BROADCAST is disabled | [ ] | [ ] |
+| iPhone: a broadcast that waited for GPS still makes sound | [ ] | [ ] |
+| Microphone blocked or missing: LISTEN shows the matching help (blocked / not found / busy) | [ ] | [ ] |
 | Direction + distance shows on the received Location card | [ ] | [ ] |
 | Relay: receiver re-broadcasts, a third phone gets it, the sender ignores the echo | [ ] | [ ] |
 | Ultrasound mode | [ ] | [ ] |

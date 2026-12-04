@@ -1,4 +1,4 @@
-// Property-based tests for GPS fix freshness (task 12.3). R3.4, R3.6, R3.8, R3.9.
+// Property-based tests for GPS fix freshness (tasks 12.3, 12.8). R3.4, R3.6, R3.8, R3.9, R3.10.
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { nowArb, spanMsArb, fixOffsetMsArb, staleOffsetMsArb, freshOffsetMsArb } from './arbitraries';
@@ -134,6 +134,24 @@ describe('refresh at Transmit', () => {
         const fixAt = now - 120_000 - ms;
         expect(fixAgeS(fixAt, now)).toBe(120);
         expect(needsFreshFix(fixAt, now)).toBe(false);
+      }),
+    );
+  });
+});
+
+describe('typed coordinates (R3.10)', () => {
+  it('are never refreshed from GPS: with coordinates, manual always gives confirm', () => {
+    fc.assert(
+      fc.property(fixAtOrNullArb, nowArb, fc.boolean(), (fixAt, now, failed) => {
+        expect(decideBroadcast(true, fixAt, now, failed, true)).toBe('confirm');
+      }),
+    );
+  });
+
+  it('never give refresh or send while coordinates are present', () => {
+    fc.assert(
+      fc.property(fixAtOrNullArb, nowArb, fc.boolean(), (fixAt, now, failed) => {
+        expect(['refresh', 'send']).not.toContain(decideBroadcast(true, fixAt, now, failed, true));
       }),
     );
   });

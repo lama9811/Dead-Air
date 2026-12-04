@@ -30,6 +30,8 @@ const NO_COORDS = 'Get a GPS fix or type coordinates to send a location.';
 let fixAt: number | null = null;
 /** True once latitude or longitude has been typed by hand. */
 let manual = false;
+/** Counts edits to latitude/longitude, so a GPS answer that arrives after the user typed is dropped. */
+let editSeq = 0;
 /** True while BROADCAST waits for a fresh fix, so a double tap can't start two requests. */
 let fixing = false;
 /** Status line text from the Location broadcast flow (fresh fix, failure reason). */
@@ -201,6 +203,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
   const markManual = () => {
     manual = true;
     fixAt = null;
+    editSeq++;
     updateAge();
     // The open confirm box described the old coordinates; ask again on the next tap.
     if (confirming) {
@@ -224,7 +227,8 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
     }
     if (fixing) return;
     confirming = false;
-    let decision = decideBroadcast(typeof c !== 'string', fixAt, Date.now());
+    // R3.10: typed coordinates are never replaced by GPS here; they go straight to confirm.
+    let decision = decideBroadcast(typeof c !== 'string', fixAt, Date.now(), false, manual);
     if (decision === 'send') {
       if (typeof c !== 'string') send(c);
       return;
@@ -235,6 +239,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
       fixing = true;
       txNote = 'Getting a fresh GPS fix…';
       render();
+      const seq = editSeq;
       const res = await freshFixForBroadcast();
       fixing = false;
       // The user moved to another tab or card type while waiting: don't broadcast.
@@ -242,7 +247,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
         txNote = '';
         return rerender();
       }
-      if (res.ok) {
+      if (res.ok && seq === editSeq) {
         drafts.L.la = res.pos.coords.latitude.toFixed(5);
         drafts.L.lo = res.pos.coords.longitude.toFixed(5);
         fixAt = Date.now();
@@ -254,10 +259,11 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
         txNote = fresh;
         return render();
       }
-      // The reason shows once, under GET GPS FIX.
-      gpsStatus = fixFailureText(res.reason, FIX_TIMEOUT_MS);
       txNote = '';
-      decision = decideBroadcast(typeof currentCard() !== 'string', fixAt, Date.now(), true);
+      // The reason shows once, under GET GPS FIX. A fix that arrived after the user typed
+      // is dropped (R3.10): their coordinates stay, and they confirm them instead.
+      if (!res.ok) gpsStatus = fixFailureText(res.reason, FIX_TIMEOUT_MS);
+      decision = decideBroadcast(typeof currentCard() !== 'string', fixAt, Date.now(), true, manual);
     }
     if (decision === 'confirm') {
       confirming = true;
@@ -321,7 +327,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
               saveDrafts();
               render();
               // R3.2: every time the Location form is shown, fill in from a fresh fix, even over a saved draft.
-              if (t === 'L') getFix();
+              if (t === 'L') getFix(true);
               (el.querySelector('[role=radio][aria-checked=true]') as HTMLElement | null)?.focus();
             },
           },
@@ -399,7 +405,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
           ),
           // Not a live region: it changes every second. Updated in place by the age timer.
           h('p.dim.small.fix-age', formatFixAge(fixAt, Date.now(), manual)),
-          h('button.ghost', { onclick: getFix }, 'GET GPS FIX'),
+          h('button.ghost', { onclick: () => getFix(false) }, 'GET GPS FIX'),
           h('p.dim.small', { role: 'status', 'aria-live': 'polite' }, gpsStatus || 'GPS works without a network.'),
         ];
       }
@@ -419,13 +425,21 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
     }
   };
 
-  const getFix = async () => {
+  /**
+   * `auto`: the form asked on its own (R3.2), not the user via GET GPS FIX. An automatic fix
+   * never replaces typed coordinates, and no fix replaces coordinates typed while it was pending (R3.10).
+   */
+  const getFix = async (auto: boolean) => {
+    if (auto && manual) return;
+    const seq = editSeq;
     if ('geolocation' in navigator) {
       gpsStatus = 'Getting a GPS fix… (outdoors is faster)';
       render();
     }
     const res = await requestFix(FORM_FIX_TIMEOUT_MS);
-    if (res.ok) {
+    if (seq !== editSeq) {
+      gpsStatus = 'Kept the coordinates you typed.';
+    } else if (res.ok) {
       drafts.L.la = res.pos.coords.latitude.toFixed(5);
       drafts.L.lo = res.pos.coords.longitude.toFixed(5);
       fixAt = Date.now();
@@ -466,7 +480,7 @@ export function transmitScreen(): { el: HTMLElement; cleanup: () => void } {
   current = render;
   render();
   // R3.2: opening Transmit with Location already selected also asks for a fresh fix.
-  if (drafts.type === 'L' && !tx.busy) getFix();
+  if (drafts.type === 'L' && !tx.busy) getFix(true);
   return {
     el,
     cleanup: () => {

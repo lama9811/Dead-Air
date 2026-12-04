@@ -80,6 +80,17 @@ describe('decideBroadcast', () => {
   it('is disabled when the fresh fix failed and there are no coordinates', () => {
     expect(decideBroadcast(false, null, NOW, true)).toBe('disabled');
   });
+
+  // R3.10: typed coordinates are never swapped for GPS at Transmit.
+  it('asks for confirmation for typed coordinates instead of refreshing', () => {
+    expect(decideBroadcast(true, null, NOW, false, true)).toBe('confirm');
+    expect(decideBroadcast(true, null, NOW, true, true)).toBe('confirm');
+  });
+
+  it('still refreshes when typed coordinates were cleared', () => {
+    expect(decideBroadcast(false, null, NOW, false, true)).toBe('refresh');
+    expect(decideBroadcast(false, null, NOW, true, true)).toBe('disabled');
+  });
 });
 
 // ---- Property-based tests: GPS fix freshness (task 12.3) ----

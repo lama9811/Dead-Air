@@ -4,6 +4,14 @@
 
 Dead Air brings dial-up modem sound back so phones can pass emergency messages through the air when cell towers and Wi-Fi are down. One phone screeches like a 1998 modem; every phone in earshot receives the card. No internet, no pairing, no app store. Built on [ggwave](https://github.com/ggerganov/ggwave) (MIT).
 
+🎥 **Demo video:** https://youtu.be/JRotHE2jaN8
+
+<p align="center">
+  <img src="docs/screenshots/listen-screen.png" alt="Dead Air's Listen screen on an iPhone in airplane mode, showing the radar and step-by-step help for turning on the microphone" width="300">
+  <br>
+  <em>The Listen screen on an iPhone in airplane mode. If the microphone is blocked, the app explains how to turn it on.</em>
+</p>
+
 ## Features
 
 - **Transmit:** pick a card, press **BROADCAST INTO THE DEAD AIR**. The phone plays a modem handshake, then the data tones, with a live waveform and "part 2 of 3".
@@ -115,7 +123,7 @@ Code layout: `src/codec/` (pure logic, no audio or DOM), `src/audio/` (ggwave, h
 
 ## Submission
 
-Live app: _coming soon (GitHub Pages)_ · Demo video: _coming soon_
+Live app: https://lama9811.github.io/Dead-Air/ · Demo video: https://youtu.be/JRotHE2jaN8
 
 The write-up, Devpost text, demo shot list and device-test checklist are in [`docs/submission/`](docs/submission/). See [How I used Kiro](docs/submission/HOW_I_USED_KIRO.md).
 

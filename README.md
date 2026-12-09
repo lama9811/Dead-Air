@@ -2,7 +2,7 @@
 
 > When the towers fall, sound still travels.
 
-Dead Air brings dial-up modem sound back so phones can pass emergency messages through the air when cell towers and Wi-Fi are down. One phone screeches like a 1998 modem; every phone in earshot receives the card. No internet, no pairing, no app store. Built on [ggwave](https://github.com/ggerganov/ggwave) (MIT).
+Dead Air brings dial-up modem sound back so phones can pass emergency messages through the air when cell towers and Wi-Fi are down. One phone screeches like a 1998 modem; every phone in earshot receives the card. No internet, no pairing, no app store. Built on [ggwave](https://github.com/ggerganov/ggwave) (MIT) by [Georgi Gerganov](https://github.com/ggerganov).
 
 🎥 **Demo video:** https://youtu.be/JRotHE2jaN8
 
@@ -126,6 +126,10 @@ Code layout: `src/codec/` (pure logic, no audio or DOM), `src/audio/` (ggwave, h
 Live app: https://lama9811.github.io/Dead-Air/ · Demo video: https://youtu.be/JRotHE2jaN8
 
 The write-up, Devpost text, demo shot list and device-test checklist are in [`docs/submission/`](docs/submission/). See [How I used Kiro](docs/submission/HOW_I_USED_KIRO.md).
+
+## Credits
+
+- **[ggwave](https://github.com/ggerganov/ggwave)** by [Georgi Gerganov](https://github.com/ggerganov) (MIT License): the library that turns data into sound and back. Dead Air uses it through the [`ggwave` npm package](https://www.npmjs.com/package/ggwave) (v0.4.0). The framing, checksums, reassembly, relay and app are Dead Air's own code built on top of it.
 
 ## License
 

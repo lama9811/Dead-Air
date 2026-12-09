@@ -50,10 +50,64 @@ Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`. In
 
 ## How it works
 
+**In plain English:** Dead Air sends emergency information from phone to phone **using sound**, like an old dial-up modem, so it still works when there's no cell signal or Wi-Fi.
+
 ```
-card ──▶ compact JSON ──▶ frames  DA1|K7Q2|2/3|{"t":"M","b":"O+",…|9F ──▶ ggwave tones ──▶ air
-air ──▶ mic ──▶ ggwave decode ──▶ check marker + CRC-8 ──▶ reassemble by id ──▶ validate ──▶ card
+Dead Air: send a card from phone to phone using sound
+│
+├── 📱 SENDER PHONE
+│   ├── 1. You fill out a card (Medical / Location / Notice)
+│   ├── 2. Card is turned into short text
+│   ├── 3. Text is cut into numbered pieces      → "part 1 of 3", "2 of 3", "3 of 3"
+│   │       └── each piece gets:
+│   │           ├── a message ID                  → "K7Q2" (whose message is this?)
+│   │           └── a CRC-8 checksum              → "9F"   (is it damaged?)
+│   └── 4. ggwave turns each piece into beeps 🔊
+│
+├── 🌫️ THROUGH THE AIR (no internet, no Wi-Fi)
+│
+└── 📱 RECEIVER PHONE
+    ├── 5. ggwave hears the beeps 🎤 and turns them back into text
+    ├── 6. Checksum check
+    │   ├── ✅ matches  → keep the piece
+    │   └── ❌ wrong    → throw it away (noise damaged it)
+    ├── 7. Deduplication
+    │   └── already have this piece or message? → ignore it
+    ├── 8. Reassembly
+    │   └── put the pieces in order by number (arrival order doesn't matter)
+    ├── 9. Missing-part detection
+    │   └── nothing new for 30 s and still incomplete? → "missing part 2"
+    ├── 10. ✅ Card complete → shown on screen and saved to the inbox
+    └── 11. Relay (optional)
+        └── re-broadcast the card 🔊 → the next phone receives it → the next one...
+                                        (deduplication stops endless echoes)
 ```
+
+### The pieces, explained
+
+| Term | What it means | Where |
+|---|---|---|
+| **ggwave** | An open-source library that turns text into beeps and beeps back into text. It handles the sound. | `src/audio/ggwave.ts` |
+| **Frames (splitting)** | One beep message holds only about 140 characters, so a long card is cut into numbered pieces ("part 2 of 3"). | `src/codec/frame.ts` |
+| **Message ID** | A random 4-character tag (e.g. `K7Q2`) on every piece, so messages from two phones never get mixed up. | `src/codec/id.ts` |
+| **CRC-8 checksum** | A short code computed from each piece. If noise changes even one character, the code won't match and the piece is thrown away, so the app never shows wrong info (like the wrong blood type). | `src/codec/checksum.ts` |
+| **Out-of-order reassembly** | Pieces can arrive in any order; the phone puts them back together using their numbers. | `src/codec/reassembler.ts` |
+| **Missing-part detection** | If a piece never arrives, the app shows which one is missing after 30 seconds, so the sender can broadcast again. Only the gaps are filled in. | `src/codec/reassembler.ts` |
+| **Relay** | A phone can re-broadcast a card it received, so the message hops from phone to phone across a building. | `src/ui/inbox.ts`, `src/ui/transmit.ts` |
+| **Deduplication** | Each phone remembers the message IDs it already has and ignores repeats, so relayed messages don't echo forever. | `src/codec/reassembler.ts` |
+
+### What one frame looks like
+
+```
+DA1 | K7Q2 | 2/3 | {"t":"M","b":"O+",… | 9F
+ │     │      │            │             └─ CRC-8 checksum
+ │     │      │            └─ this piece of the card (≤ 110 characters)
+ │     │      └─ part 2 of 3
+ │     └─ message ID
+ └─ "this is a Dead Air frame, version 1" (anything else is ignored)
+```
+
+**Who built what:** ggwave sends and hears the sound (steps 4 and 5). Everything else, including splitting, checksums, reassembly, missing-part detection, relay and deduplication, is Dead Air's own protocol.
 
 The modem screech is synthesized from scratch with the Web Audio API (dial tone, dialing beeps, answer tone, carrier bongs, warbling static). It is decoration and carries no data. No recordings are used.
 
